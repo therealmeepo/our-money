@@ -1,0 +1,540 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101827">
+<title>Our Money | Personal Finance</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#101827;--panel:#192438;--panel2:#202e43;--text:#f1f5f9;--muted:#94a3b8;--green:#34d399;--red:#fb7185;--blue:#60a5fa;--line:#304056}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.top{padding:19px 5%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);gap:12px}
+.brand{font-size:23px;font-weight:800}.brand span{color:var(--green)}
+.small{font-size:12px;color:var(--muted)}
+.container{max-width:1250px;margin:auto;padding:24px 18px}
+.auth{max-width:430px;margin:70px auto;background:var(--panel);padding:28px;border-radius:18px}
+h1{font-size:25px;margin:0 0 8px}h2{font-size:19px;margin:0 0 15px}h3{font-size:15px;margin:0 0 12px}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:9px;background:#111d2e;color:var(--text);margin:6px 0 13px}
+label{font-size:13px;color:var(--muted)}
+.btn{background:var(--green);color:#08251c;border:0;border-radius:9px;padding:12px 17px;font-weight:700}
+.btn2{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px 14px}
+.danger{color:var(--red)}
+.auth .btn{width:100%}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
+.nav button{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:9px;padding:11px 15px}
+.nav button.active{background:var(--green);color:#08251c;border-color:var(--green);font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+.metric{font-size:25px;font-weight:800;margin-top:10px;overflow-wrap:anywhere}
+.green{color:var(--green)}.red{color:var(--red)}.blue{color:var(--blue)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.formgrid .full{grid-column:1/-1}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:12px 9px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+.tablewrap{overflow-x:auto}
+.tag{font-size:11px;padding:4px 8px;border-radius:20px;background:var(--panel2)}
+.section{display:none}.section.active{display:block}
+.item{padding:12px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+.hidden{display:none!important}
+.notice{padding:12px;background:var(--panel2);border-radius:9px;color:var(--muted);font-size:13px;margin:12px 0}
+button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:750px){
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .two{grid-template-columns:1fr}
+ .container{padding:16px 12px}
+ .top{padding:15px}
+ .metric{font-size:20px}
+ .nav{display:grid;grid-template-columns:repeat(3,1fr)}
+ .nav button{padding:10px 5px;font-size:12px}
+}
+@media(max-width:400px){.formgrid{grid-template-columns:1fr}.formgrid .full{grid-column:auto}}
+</style>
+</head>
+<body>
+
+<header class="top">
+ <div class="brand">Our <span>Money.</span></div>
+ <div id="userArea" class="small">Personal Finance</div>
+</header>
+
+<div id="authScreen" class="auth">
+ <h1>Welcome to Our Money</h1>
+ <p class="small">Manage your household finances together.</p>
+ <div id="authMessage" class="notice hidden"></div>
+ <label>Email address</label>
+ <input id="authEmail" type="email" placeholder="your@email.com">
+ <label>Password</label>
+ <input id="authPassword" type="password" placeholder="Minimum 6 characters">
+ <label id="nameLabel" class="hidden">Full name</label>
+ <input id="authName" class="hidden" placeholder="Your name">
+ <button class="btn" id="authButton" onclick="authenticate()">Sign In</button>
+ <p class="small" style="text-align:center;margin-top:18px">
+  <span id="authSwitchText">New user?</span>
+  <a href="#" onclick="toggleAuth();return false" style="color:var(--green)" id="authSwitch">Create account</a>
+ </p>
+</div>
+
+<main id="app" class="container hidden">
+ <div id="setupHousehold" class="card hidden">
+  <h2>Welcome to Our Money</h2>
+  <p class="small">Create your household to start managing your finances.</p>
+  <label>Household name</label>
+  <input id="householdName" placeholder="e.g. Our Family">
+  <button class="btn" onclick="createHousehold()">Create Household</button>
+ </div>
+
+ <div id="mainApp" class="hidden">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+   <div>
+    <h1>Financial Dashboard</h1>
+    <div class="small" id="householdLabel">Our Household</div>
+   </div>
+   <button class="btn2" onclick="refreshData()">↻ Refresh</button>
+  </div>
+
+  <nav class="nav">
+   <button class="active" onclick="showTab('dashboard',this)">Dashboard</button>
+   <button onclick="showTab('transactions',this)">Transactions</button>
+   <button onclick="showTab('budgets',this)">Budgets</button>
+   <button onclick="showTab('savings',this)">Savings</button>
+   <button onclick="showTab('debts',this)">Debts</button>
+   <button onclick="showTab('bills',this)">Bills</button>
+   <button onclick="showTab('reports',this)">Reports</button>
+   <button onclick="showTab('settings',this)">Settings</button>
+  </nav>
+
+  <section id="dashboard" class="section active">
+   <div class="grid">
+    <div class="card"><div class="small">Total Income</div><div class="metric green" id="totalIncome">RM 0.00</div></div>
+    <div class="card"><div class="small">Total Expenses</div><div class="metric red" id="totalExpense">RM 0.00</div></div>
+    <div class="card"><div class="small">Net Balance</div><div class="metric" id="netBalance">RM 0.00</div></div>
+    <div class="card"><div class="small">Outstanding Debt</div><div class="metric" id="totalDebt">RM 0.00</div></div>
+   </div>
+   <div class="two">
+    <div class="card">
+     <h2>Recent Transactions</h2>
+     <div id="recentList" class="small">No transactions yet.</div>
+    </div>
+    <div class="card">
+     <h2>Upcoming Bills</h2>
+     <div id="upcomingList" class="small">No bills yet.</div>
+    </div>
+   </div>
+  </section>
+
+  <section id="transactions" class="section">
+   <div class="card">
+    <h2>Add Transaction</h2>
+    <div class="formgrid">
+     <div><label>Type</label><select id="txType"><option value="expense">Expense</option><option value="income">Income</option></select></div>
+     <div><label>Amount (RM)</label><input id="txAmount" type="number" min="0.01" step="0.01" placeholder="0.00"></div>
+     <div><label>Category</label><select id="txCategory">
+      <option>Food</option><option>Groceries</option><option>Housing</option><option>Utilities</option><option>Transport</option><option>Education</option><option>Healthcare</option><option>Shopping</option><option>Entertainment</option><option>Salary</option><option>Business</option><option>Other</option>
+     </select></div>
+     <div><label>Date</label><input id="txDate" type="date"></div>
+     <div><label>Payment Method</label><select id="txMethod"><option>Cash</option><option>Debit Card</option><option>Credit Card</option><option>Online Banking</option><option>E-Wallet</option><option>Other</option></select></div>
+     <div><label>Description</label><input id="txDescription" placeholder="Details"></div>
+     <div class="full"><button class="btn" onclick="addTransaction()">Save Transaction</button></div>
+    </div>
+   </div>
+   <div class="card" style="margin-top:16px">
+    <h2>Transaction History</h2>
+    <div class="tablewrap"><table><thead><tr><th>Date</th><th>Details</th><th>Type</th><th>Amount</th><th></th></tr></thead><tbody id="txTable"></tbody></table></div>
+   </div>
+  </section>
+
+  <section id="budgets" class="section">
+   <div class="card">
+    <h2>Monthly Budget</h2>
+    <div class="formgrid">
+     <div><label>Category</label><select id="budgetCategory"><option>Food</option><option>Groceries</option><option>Housing</option><option>Utilities</option><option>Transport</option><option>Education</option><option>Healthcare</option><option>Shopping</option><option>Entertainment</option><option>Other</option></select></div>
+     <div><label>Monthly Limit (RM)</label><input id="budgetLimit" type="number" min="0.01" step="0.01"></div>
+     <div><label>Month</label><input id="budgetMonth" type="month"></div>
+     <div style="align-self:end"><button class="btn" onclick="addBudget()">Save Budget</button></div>
+    </div>
+   </div>
+   <div class="card" style="margin-top:16px"><h2>Budget Overview</h2><div id="budgetList"></div></div>
+  </section>
+
+  <section id="savings" class="section">
+   <div class="card">
+    <h2>Create Savings Goal</h2>
+    <div class="formgrid">
+     <div><label>Goal Name</label><input id="savingName" placeholder="Emergency Fund"></div>
+     <div><label>Target Amount (RM)</label><input id="savingTarget" type="number" min="0.01" step="0.01"></div>
+     <div><label>Current Amount (RM)</label><input id="savingCurrent" type="number" min="0" step="0.01" value="0"></div>
+     <div><label>Target Date</label><input id="savingDate" type="date"></div>
+     <div class="full"><button class="btn" onclick="addSaving()">Create Goal</button></div>
+    </div>
+   </div>
+   <div class="card" style="margin-top:16px"><h2>My Savings Goals</h2><div id="savingList"></div></div>
+  </section>
+
+  <section id="debts" class="section">
+   <div class="card">
+    <h2>Add Debt</h2>
+    <div class="formgrid">
+     <div><label>Debt Name</label><input id="debtName" placeholder="Car Loan"></div>
+     <div><label>Lender</label><input id="debtLender" placeholder="Bank name"></div>
+     <div><label>Total Amount (RM)</label><input id="debtTotal" type="number" min="0" step="0.01"></div>
+     <div><label>Outstanding (RM)</label><input id="debtOutstanding" type="number" min="0" step="0.01"></div>
+     <div><label>Monthly Payment (RM)</label><input id="debtPayment" type="number" min="0" step="0.01"></div>
+     <div><label>Next Due Date</label><input id="debtDue" type="date"></div>
+     <div class="full"><button class="btn" onclick="addDebt()">Save Debt</button></div>
+    </div>
+   </div>
+   <div class="card" style="margin-top:16px"><h2>Debt Overview</h2><div id="debtList"></div></div>
+  </section>
+
+  <section id="bills" class="section">
+   <div class="card">
+    <h2>Add Recurring Bill</h2>
+    <div class="formgrid">
+     <div><label>Bill Name</label><input id="billName" placeholder="Electricity"></div>
+     <div><label>Amount (RM)</label><input id="billAmount" type="number" min="0" step="0.01"></div>
+     <div><label>Due Day (1–31)</label><input id="billDay" type="number" min="1" max="31"></div>
+     <div><label>Frequency</label><select id="billFrequency"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="yearly">Yearly</option></select></div>
+     <div class="full"><button class="btn" onclick="addBill()">Save Bill</button></div>
+    </div>
+   </div>
+   <div class="card" style="margin-top:16px"><h2>My Bills</h2><div id="billList"></div></div>
+  </section>
+
+  <section id="reports" class="section">
+   <div class="grid">
+    <div class="card"><div class="small">This Month Income</div><div class="metric green" id="monthIncome">RM 0.00</div></div>
+    <div class="card"><div class="small">This Month Expenses</div><div class="metric red" id="monthExpense">RM 0.00</div></div>
+   </div>
+   <div class="card">
+    <h2>Monthly Spending by Category</h2>
+    <div id="categoryReport"></div>
+   </div>
+  </section>
+
+  <section id="settings" class="section">
+   <div class="card">
+    <h2>Household Settings</h2>
+    <p class="small">Household: <strong id="settingsHousehold"></strong></p>
+    <p class="small">Add your spouse using their Supabase Auth User ID. They must register and sign in at least once first.</p>
+    <label>Spouse User ID (UUID)</label>
+    <input id="memberUserId" placeholder="Paste the user's UUID">
+    <label>Role</label>
+    <select id="memberRole"><option value="member">Member</option><option value="owner">Owner</option></select>
+    <button class="btn" onclick="addMember()">Add Household Member</button>
+    <div class="notice">Only the household owner can add members. Both accounts will then share household financial records.</div>
+   </div>
+   <div class="card" style="margin-top:16px">
+    <h2>Account</h2>
+    <p class="small" id="accountEmail"></p>
+    <button class="btn2" onclick="signOut()">Sign Out</button>
+   </div>
+  </section>
+ </div>
+</main>
+
+<div id="toast" class="small" style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#26364c;padding:12px 18px;border-radius:10px;display:none;z-index:10"></div>
+
+<script>
+// ============================================
+// OUR MONEY - SUPABASE CONFIGURATION
+// ============================================
+const SUPABASE_URL = "https://srmzpzknhoehukkgbwgm.supabase.co";
+const SUPABASE_KEY = "sb_publishable_HbOhtNTBQO5jLjmV504NUg_GozN4EyU";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+let householdId = null;
+let householdRole = null;
+let householdName = "";
+let data = {transactions:[],budgets:[],savings:[],debts:[],bills:[]};
+let registerMode = false;
+
+const $ = id => document.getElementById(id);
+const today = () => new Date().toISOString().slice(0,10);
+const monthStart = () => today().slice(0,7)+"-01";
+const money = n => "RM "+Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
+const escapeHTML = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function toast(message){
+ const el=$("toast");el.textContent=message;el.style.display="block";
+ setTimeout(()=>el.style.display="none",3500);
+}
+function showError(error){
+ console.error(error);
+ toast(error.message||"Something went wrong.");
+}
+function toggleAuth(){
+ registerMode=!registerMode;
+ $("nameLabel").classList.toggle("hidden",!registerMode);
+ $("authName").classList.toggle("hidden",!registerMode);
+ $("authButton").textContent=registerMode?"Create Account":"Sign In";
+ $("authSwitchText").textContent=registerMode?"Already registered?":"New user?";
+ $("authSwitch").textContent=registerMode?"Sign in":"Create account";
+}
+async function authenticate(){
+ const email=$("authEmail").value.trim();
+ const password=$("authPassword").value;
+ if(!email||!password)return toast("Enter your email and password.");
+ try{
+  let result;
+  if(registerMode){
+   const full_name=$("authName").value.trim();
+   if(!full_name)return toast("Enter your full name.");
+   result=await db.auth.signUp({email,password,options:{data:{full_name}}});
+   if(result.error)throw result.error;
+   if(!result.data.session){
+    toast("Account created. Check your email if confirmation is required.");
+    return;
+   }
+  }else{
+   result=await db.auth.signInWithPassword({email,password});
+   if(result.error)throw result.error;
+  }
+  await boot(result.data.session?.user||result.data.user);
+ }catch(e){showError(e)}
+}
+async function signOut(){
+ await db.auth.signOut();
+ location.reload();
+}
+function showTab(id,button){
+ document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+ $(id).classList.add("active");
+ document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));
+ button.classList.add("active");
+}
+async function boot(user){
+ if(!user)return;
+ currentUser=user;
+ $("authScreen").classList.add("hidden");
+ $("app").classList.remove("hidden");
+ $("userArea").textContent=user.email||"Signed in";
+ $("accountEmail").textContent=user.email||"";
+ const {data:members,error}=await db.from("household_members").select("household_id,role").eq("user_id",user.id);
+ if(error)throw error;
+ if(!members||members.length===0){
+  $("setupHousehold").classList.remove("hidden");
+  $("mainApp").classList.add("hidden");
+  return;
+ }
+ householdId=members[0].household_id;
+ householdRole=members[0].role;
+ const {data:house,error:houseError}=await db.from("households").select("id,name,owner_id").eq("id",householdId).single();
+ if(houseError)throw houseError;
+ householdName=house.name;
+ $("householdLabel").textContent=householdName;
+ $("settingsHousehold").textContent=householdName;
+ $("setupHousehold").classList.add("hidden");
+ $("mainApp").classList.remove("hidden");
+ await refreshData();
+}
+async function createHousehold(){
+ const name=$("householdName").value.trim();
+ if(!name)return toast("Enter a household name.");
+ try{
+  const {data:result,error}=await db.rpc("create_household",{household_name:name});
+  if(error)throw error;
+  toast("Household created successfully.");
+  await boot(currentUser);
+ }catch(e){showError(e)}
+}
+async function refreshData(){
+ if(!householdId)return;
+ try{
+  const tables=["transactions","budgets","savings_goals","debts","bills"];
+  const results=await Promise.all(tables.map(t=>db.from(t).select("*").eq("household_id",householdId)));
+  results.forEach(r=>{if(r.error)throw r.error});
+  data.transactions=results[0].data||[];
+  data.budgets=results[1].data||[];
+  data.savings=results[2].data||[];
+  data.debts=results[3].data||[];
+  data.bills=results[4].data||[];
+  renderAll();
+ }catch(e){showError(e)}
+}
+function renderAll(){
+ const income=data.transactions.filter(t=>t.type==="income").reduce((s,t)=>s+Number(t.amount),0);
+ const expense=data.transactions.filter(t=>t.type==="expense").reduce((s,t)=>s+Number(t.amount),0);
+ const debt=data.debts.reduce((s,d)=>s+Number(d.outstanding_amount),0);
+ $("totalIncome").textContent=money(income);
+ $("totalExpense").textContent=money(expense);
+ $("netBalance").textContent=money(income-expense);
+ $("netBalance").className="metric "+(income-expense>=0?"green":"red");
+ $("totalDebt").textContent=money(debt);
+
+ const m=t=>String(t.transaction_date||"").slice(0,7)===today().slice(0,7);
+ const mi=data.transactions.filter(t=>t.type==="income"&&m(t)).reduce((s,t)=>s+Number(t.amount),0);
+ const me=data.transactions.filter(t=>t.type==="expense"&&m(t)).reduce((s,t)=>s+Number(t.amount),0);
+ $("monthIncome").textContent=money(mi);
+ $("monthExpense").textContent=money(me);
+
+ const sorted=[...data.transactions].sort((a,b)=>b.transaction_date.localeCompare(a.transaction_date));
+ $("recentList").innerHTML=sorted.slice(0,6).map(t=>`
+ <div class="item"><div><strong>${escapeHTML(t.description||t.category)}</strong><div class="small">${escapeHTML(t.transaction_date)} · ${escapeHTML(t.category)}</div></div>
+ <strong class="${t.type==="income"?"green":"red"}">${t.type==="income"?"+":"-"}${money(t.amount)}</strong></div>`).join("")||"No transactions yet.";
+
+ $("txTable").innerHTML=sorted.map(t=>`<tr>
+ <td>${escapeHTML(t.transaction_date)}</td>
+ <td>${escapeHTML(t.description||t.category)}<br><span class="small">${escapeHTML(t.category)} · ${escapeHTML(t.payment_method||"")}</span></td>
+ <td><span class="tag">${escapeHTML(t.type)}</span></td>
+ <td class="${t.type==="income"?"green":"red"}">${money(t.amount)}</td>
+ <td><button class="btn2 danger" onclick="removeRecord('transactions','${t.id}')">Delete</button></td>
+ </tr>`).join("");
+
+ renderBudgets();
+ renderSavings();
+ renderDebts();
+ renderBills();
+ renderReports();
+}
+async function insertRecord(table,record){
+ const {error}=await db.from(table).insert({...record,household_id:householdId});
+ if(error)throw error;
+ toast("Saved successfully.");
+ await refreshData();
+}
+async function removeRecord(table,id){
+ if(!confirm("Delete this record?"))return;
+ try{
+  const {error}=await db.from(table).delete().eq("id",id).eq("household_id",householdId);
+  if(error)throw error;
+  toast("Record deleted.");
+  await refreshData();
+ }catch(e){showError(e)}
+}
+async function addTransaction(){
+ const amount=Number($("txAmount").value);
+ if(!amount||amount<=0)return toast("Enter a valid amount.");
+ try{
+  await insertRecord("transactions",{
+   created_by:currentUser.id,
+   type:$("txType").value,
+   category:$("txCategory").value,
+   description:$("txDescription").value.trim(),
+   amount,
+   transaction_date:$("txDate").value||today(),
+   payment_method:$("txMethod").value
+  });
+  ["txAmount","txDescription"].forEach(id=>$(id).value="");
+ }catch(e){showError(e)}
+}
+async function addBudget(){
+ const limit=Number($("budgetLimit").value);
+ const month=$("budgetMonth").value;
+ if(!limit||limit<=0||!month)return toast("Enter budget and month.");
+ try{
+  const {error}=await db.from("budgets").upsert({
+   household_id:householdId,
+   category:$("budgetCategory").value,
+   monthly_limit:limit,
+   month_start:month+"-01"
+  },{onConflict:"household_id,category,month_start"});
+  if(error)throw error;
+  toast("Budget saved.");
+  await refreshData();
+ }catch(e){showError(e)}
+}
+function renderBudgets(){
+ const month=monthStart().slice(0,7);
+ const current=data.budgets.filter(b=>String(b.month_start).slice(0,7)===month);
+ $("budgetList").innerHTML=current.map(b=>{
+  const spent=data.transactions.filter(t=>t.type==="expense"&&t.category===b.category&&String(t.transaction_date).slice(0,7)===month).reduce((s,t)=>s+Number(t.amount),0);
+  const pct=Math.min(100,b.monthly_limit?spent/b.monthly_limit*100:0);
+  return `<div class="item"><div style="flex:1"><strong>${escapeHTML(b.category)}</strong><div class="small">${money(spent)} spent / ${money(b.monthly_limit)}</div><div style="height:7px;background:#304056;border-radius:8px;margin-top:8px"><div style="height:7px;width:${pct}%;background:${pct>=100?"var(--red)":"var(--green)"};border-radius:8px"></div></div></div><button class="btn2 danger" onclick="removeRecord('budgets','${b.id}')">Delete</button></div>`;
+ }).join("")||"No budgets for this month.";
+}
+async function addSaving(){
+ const target=Number($("savingTarget").value),current=Number($("savingCurrent").value||0);
+ if(!$("savingName").value.trim()||target<=0||current<0)return toast("Enter a valid goal and amount.");
+ try{
+  await insertRecord("savings_goals",{
+   goal_name:$("savingName").value.trim(),
+   target_amount:target,current_amount:current,
+   target_date:$("savingDate").value||null
+  });
+ }catch(e){showError(e)}
+}
+function renderSavings(){
+ $("savingList").innerHTML=data.savings.map(s=>{
+  const pct=Math.min(100,s.target_amount?Number(s.current_amount)/Number(s.target_amount)*100:0);
+  return `<div class="item"><div style="flex:1"><strong>${escapeHTML(s.goal_name)}</strong><div class="small">${money(s.current_amount)} / ${money(s.target_amount)} · ${pct.toFixed(0)}%</div><div style="height:7px;background:#304056;border-radius:8px;margin-top:8px"><div style="height:7px;width:${pct}%;background:var(--green);border-radius:8px"></div></div><div class="small">Target: ${escapeHTML(s.target_date||"Not set")}</div></div><button class="btn2 danger" onclick="removeRecord('savings_goals','${s.id}')">Delete</button></div>`;
+ }).join("")||"No savings goals yet.";
+}
+async function addDebt(){
+ const total=Number($("debtTotal").value),outstanding=Number($("debtOutstanding").value);
+ if(!$("debtName").value.trim()||total<0||outstanding<0)return toast("Enter valid debt details.");
+ try{
+  await insertRecord("debts",{
+   debt_name:$("debtName").value.trim(),
+   lender:$("debtLender").value.trim(),
+   total_amount:total,outstanding_amount:outstanding,
+   monthly_payment:Number($("debtPayment").value||0),
+   due_date:$("debtDue").value||null
+  });
+ }catch(e){showError(e)}
+}
+function renderDebts(){
+ $("debtList").innerHTML=data.debts.map(d=>`
+ <div class="item"><div><strong>${escapeHTML(d.debt_name)}</strong><div class="small">${escapeHTML(d.lender||"")} · Monthly payment: ${money(d.monthly_payment)}</div><div class="small">Outstanding: ${money(d.outstanding_amount)} / ${money(d.total_amount)}</div></div><button class="btn2 danger" onclick="removeRecord('debts','${d.id}')">Delete</button></div>`).join("")||"No debts recorded.";
+}
+async function addBill(){
+ const day=Number($("billDay").value),amount=Number($("billAmount").value);
+ if(!$("billName").value.trim()||amount<0||day<1||day>31)return toast("Enter valid bill details.");
+ try{
+  await insertRecord("bills",{
+   bill_name:$("billName").value.trim(),
+   amount,due_day:day,frequency:$("billFrequency").value,is_active:true
+  });
+ }catch(e){showError(e)}
+}
+function renderBills(){
+ const active=data.bills.filter(b=>b.is_active);
+ $("billList").innerHTML=active.map(b=>`
+ <div class="item"><div><strong>${escapeHTML(b.bill_name)}</strong><div class="small">${money(b.amount)} · ${escapeHTML(b.frequency)} · Due day ${b.due_day}</div></div><button class="btn2 danger" onclick="removeRecord('bills','${b.id}')">Delete</button></div>`).join("")||"No bills recorded.";
+ $("upcomingList").innerHTML=active.sort((a,b)=>a.due_day-b.due_day).slice(0,6).map(b=>`
+ <div class="item"><div><strong>${escapeHTML(b.bill_name)}</strong><div class="small">Due day ${b.due_day}</div></div><strong>${money(b.amount)}</strong></div>`).join("")||"No bills recorded.";
+}
+function renderReports(){
+ const month=today().slice(0,7);
+ const expenses=data.transactions.filter(t=>t.type==="expense"&&String(t.transaction_date).slice(0,7)===month);
+ const groups={};
+ expenses.forEach(t=>groups[t.category]=(groups[t.category]||0)+Number(t.amount));
+ const total=expenses.reduce((s,t)=>s+Number(t.amount),0);
+ $("categoryReport").innerHTML=Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([name,value])=>`
+ <div class="item"><div style="flex:1"><strong>${escapeHTML(name)}</strong><div class="small">${total?(value/total*100).toFixed(1):0}% of expenses</div></div><strong>${money(value)}</strong></div>`).join("")||"No expenses recorded this month.";
+}
+async function addMember(){
+ if(householdRole!=="owner")return toast("Only the household owner can add members.");
+ const uid=$("memberUserId").value.trim();
+ if(!uid)return toast("Enter the user's UUID.");
+ try{
+  const {error}=await db.from("household_members").insert({
+   household_id:householdId,user_id:uid,role:$("memberRole").value
+  });
+  if(error)throw error;
+  $("memberUserId").value="";
+  toast("Household member added.");
+ }catch(e){showError(e)}
+}
+async function start(){
+ $("txDate").value=today();
+ $("budgetMonth").value=today().slice(0,7);
+ const {data:{session},error}=await db.auth.getSession();
+ if(error)showError(error);
+ if(session)await boot(session.user);
+ db.auth.onAuthStateChange((_event,session)=>{
+  if(session)boot(session.user).catch(showError);
+ });
+}
+start().catch(showError);
+</script>
+</body>
+</html>
