@@ -387,17 +387,22 @@ button:disabled {
   }
 }
  
-/* FIX IPHONE DATE AND MONTH INPUT */
+
+/* IPHONE DATE AND MONTH ROUNDED FIX */
 input[type="date"],
 input[type="month"],
 input[type="datetime-local"] {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 12px 6px;
-  font-size: 15px;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  border-radius: 12px !important;
+  border: 1px solid #304056 !important;
+  background-color: #111d2e !important;
+  color: #f1f5f9 !important;
+  -webkit-appearance: none;
+  appearance: none;
+  overflow: hidden;
 }
 
 .formgrid > div {
@@ -409,11 +414,9 @@ input[type="datetime-local"] {
   input[type="date"],
   input[type="month"],
   input[type="datetime-local"] {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    padding: 12px 6px;
-    font-size: 15px;
+    border-radius: 12px !important;
+    padding: 12px 8px !important;
+    font-size: 16px !important;
   }
 }
 
