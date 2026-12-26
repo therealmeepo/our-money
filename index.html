@@ -386,6 +386,37 @@ button:disabled {
     grid-template-columns:minmax(0,1fr);
   }
 }
+ 
+/* FIX IPHONE DATE AND MONTH INPUT */
+input[type="date"],
+input[type="month"],
+input[type="datetime-local"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 6px;
+  font-size: 15px;
+}
+
+.formgrid > div {
+  min-width: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  input[type="date"],
+  input[type="month"],
+  input[type="datetime-local"] {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 12px 6px;
+    font-size: 15px;
+  }
+}
+
 </style>
 
 </head>
