@@ -504,6 +504,16 @@ input[type="datetime-local"] {
     <div class="card"><div class="small">Net Balance</div><div class="metric" id="netBalance">RM 0.00</div></div>
     <div class="card"><div class="small">Outstanding Debt</div><div class="metric" id="totalDebt">RM 0.00</div></div>
    </div>
+   <div class="card" style="margin-bottom:20px">
+    <h2>Monthly Debt Commitment</h2>
+    <div class="grid" style="margin-bottom:0">
+     <div><div class="small">Total to Pay This Month</div><div class="metric" id="monthlyDebtTotal">RM 0.00</div></div>
+     <div><div class="small">Already Paid</div><div class="metric green" id="monthlyDebtPaid">RM 0.00</div></div>
+     <div><div class="small">Remaining to Pay</div><div class="metric red" id="monthlyDebtRemaining">RM 0.00</div></div>
+     <div><div class="small">Payment Month</div><div class="metric" id="debtPaymentMonth" style="font-size:18px">—</div></div>
+    </div>
+    <div class="small" id="debtPaymentSetupNote" style="margin-top:10px">Payment records will appear here after setup.</div>
+   </div>
    <div class="two">
     <div class="card">
      <h2>Recent Transactions</h2>
@@ -578,6 +588,7 @@ input[type="datetime-local"] {
     </div>
    </div>
    <div class="card" style="margin-top:16px"><h2>Debt Overview</h2><div id="debtList"></div></div>
+   <div class="card" style="margin-top:16px"><h2>This Month’s Payment Tracker</h2><div class="small" style="margin-bottom:12px">Mark each instalment as paid after you make the payment. History is kept month by month.</div><div id="debtPaymentList"></div></div>
   </section>
 
   <section id="bills" class="section">
@@ -649,7 +660,8 @@ let currentUser = null;
 let householdId = null;
 let householdRole = null;
 let householdName = "";
-let data = {transactions:[],budgets:[],savings:[],debts:[],bills:[]};
+let data = {transactions:[],budgets:[],savings:[],debts:[],bills:[],debtPayments:[]};
+let debtPaymentsTableReady = false;
 let registerMode = false;
 
 const $ = id => document.getElementById(id);
@@ -752,6 +764,9 @@ async function refreshData(){
   data.savings=results[2].data||[];
   data.debts=results[3].data||[];
   data.bills=results[4].data||[];
+  const paymentResult=await db.from("debt_payments").select("*").eq("household_id",householdId);
+  debtPaymentsTableReady=!paymentResult.error;
+  data.debtPayments=paymentResult.data||[];
   renderAll();
  }catch(e){showError(e)}
 }
@@ -764,6 +779,7 @@ function renderAll(){
  $("netBalance").textContent=money(income-expense);
  $("netBalance").className="metric "+(income-expense>=0?"green":"red");
  $("totalDebt").textContent=money(debt);
+ renderDebtCommitment();
 
  const m=t=>String(t.transaction_date||"").slice(0,7)===today().slice(0,7);
  const mi=data.transactions.filter(t=>t.type==="income"&&m(t)).reduce((s,t)=>s+Number(t.amount),0);
@@ -889,6 +905,27 @@ function renderDebts(){
    <button class="btn2 danger" type="button" onclick="removeRecord('debts','${d.id}')">Delete</button>
   </div>
  </div>`).join("")||"No debts recorded.";
+ renderDebtPayments();
+}
+function currentPaymentMonth(){ return today().slice(0,7)+"-01"; }
+function monthLabel(value){ return new Date(value+"T00:00:00").toLocaleDateString("en-MY",{month:"long",year:"numeric"}); }
+function paidForDebtThisMonth(debtId){ return data.debtPayments.find(p=>String(p.debt_id)===String(debtId)&&String(p.payment_month).slice(0,10)===currentPaymentMonth()); }
+function renderDebtCommitment(){
+ const total=data.debts.reduce((sum,d)=>sum+Number(d.monthly_payment||0),0);
+ const paid=data.debts.reduce((sum,d)=>{const p=paidForDebtThisMonth(d.id);return sum+(p?Number(p.amount||0):0)},0);
+ $("monthlyDebtTotal").textContent=money(total); $("monthlyDebtPaid").textContent=money(paid);
+ $("monthlyDebtRemaining").textContent=money(Math.max(0,total-paid)); $("debtPaymentMonth").textContent=monthLabel(currentPaymentMonth());
+ $("debtPaymentSetupNote").textContent=debtPaymentsTableReady?"Monthly commitment is based on all debt records. Paid amounts come from this month’s payment records.":"Dashboard commitment is live. Run the one-time Supabase SQL setup to save Paid status and history across devices.";
+}
+function renderDebtPayments(){
+ const host=$("debtPaymentList"); if(!host)return;
+ if(!debtPaymentsTableReady){host.innerHTML='<div class="notice">Payment history storage is not set up yet. Run the supplied Supabase SQL setup before marking payments as paid. Existing debt records are unaffected.</div>';return;}
+ host.innerHTML=data.debts.map(d=>{const p=paidForDebtThisMonth(d.id);const amount=p?Number(p.amount):Number(d.monthly_payment||0);return `<div class="item"><div style="flex:1;min-width:0"><strong>${escapeHTML(d.debt_name)}</strong><div class="small">${money(d.monthly_payment)} · ${p?"Paid "+escapeHTML(p.paid_at||""):"Pending"}</div></div><strong>${money(amount)}</strong>${p?'<span class="tag green">Paid</span>':`<button class="btn" type="button" onclick="markDebtPaid('${d.id}')">Mark Paid</button>`}</div>`;}).join("")||"No debts recorded.";
+}
+async function markDebtPaid(id){
+ if(!debtPaymentsTableReady)return toast("Set up payment history in Supabase first.");const d=data.debts.find(x=>String(x.id)===String(id));if(!d)return;
+ if(paidForDebtThisMonth(id))return toast("Already marked paid for this month.");const amount=Number(d.monthly_payment||0);if(amount<=0)return toast("Set a monthly payment amount first.");
+ try{const {error}=await db.from("debt_payments").upsert({household_id:householdId,debt_id:d.id,payment_month:currentPaymentMonth(),amount,paid_at:today(),created_by:currentUser.id},{onConflict:"debt_id,payment_month"});if(error)throw error;toast("Payment marked as paid.");await refreshData();}catch(e){showError(e)}
 }
 function openDebt(id){
  const d=data.debts.find(item=>String(item.id)===String(id));
