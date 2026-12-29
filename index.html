@@ -427,6 +427,20 @@ input[type="datetime-local"] {
   }
 }
 
+
+.debt-open{background:none;border:0;color:var(--text);padding:0;text-align:left;font-weight:700;font-size:inherit;cursor:pointer}
+.debt-open:hover{color:var(--green);text-decoration:underline}
+.debt-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:1000}
+.modal-backdrop.show{display:flex}
+.debt-modal{width:min(100%,620px);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.debt-modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.debt-modal-head h2{margin:0}
+.debt-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.debt-detail{background:var(--panel2);border-radius:10px;padding:12px;min-width:0}
+.debt-detail .small{margin-bottom:5px}
+@media(max-width:560px){.debt-detail-grid{grid-template-columns:1fr}.debt-modal{padding:15px}}
+
 </style>
 
 </head>
@@ -611,6 +625,14 @@ input[type="datetime-local"] {
   </section>
  </div>
 </main>
+
+
+<div id="debtModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="debtModalTitle" onclick="if(event.target===this)closeDebt()">
+ <div class="debt-modal">
+  <div class="debt-modal-head"><h2 id="debtModalTitle">Debt Details</h2><button class="btn2" type="button" onclick="closeDebt()">Close</button></div>
+  <div id="debtModalBody"></div>
+ </div>
+</div>
 
 <div id="toast" class="small" style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#26364c;padding:12px 18px;border-radius:10px;display:none;z-index:10"></div>
 
@@ -856,7 +878,58 @@ async function addDebt(){
 }
 function renderDebts(){
  $("debtList").innerHTML=data.debts.map(d=>`
- <div class="item"><div><strong>${escapeHTML(d.debt_name)}</strong><div class="small">${escapeHTML(d.lender||"")} · Monthly payment: ${money(d.monthly_payment)}</div><div class="small">Outstanding: ${money(d.outstanding_amount)} / ${money(d.total_amount)}</div></div><button class="btn2 danger" onclick="removeRecord('debts','${d.id}')">Delete</button></div>`).join("")||"No debts recorded.";
+ <div class="item">
+  <div style="flex:1;min-width:0">
+   <button type="button" class="debt-open" onclick="openDebt('${d.id}')">${escapeHTML(d.debt_name)}</button>
+   <div class="small">${escapeHTML(d.lender||"")} · Monthly payment: ${money(d.monthly_payment)}</div>
+   <div class="small">Outstanding: ${money(d.outstanding_amount)} / ${money(d.total_amount)}</div>
+  </div>
+  <div class="debt-actions">
+   <button class="btn2" type="button" onclick="openDebt('${d.id}')">View Details</button>
+   <button class="btn2 danger" type="button" onclick="removeRecord('debts','${d.id}')">Delete</button>
+  </div>
+ </div>`).join("")||"No debts recorded.";
+}
+function openDebt(id){
+ const d=data.debts.find(item=>String(item.id)===String(id));
+ if(!d)return toast("Debt record not found. Refresh and try again.");
+ $("debtModalTitle").textContent=d.debt_name||"Debt Details";
+ $("debtModalBody").innerHTML=`
+  <div class="debt-detail-grid">
+   <div class="debt-detail"><div class="small">Lender</div><strong>${escapeHTML(d.lender||"—")}</strong></div>
+   <div class="debt-detail"><div class="small">Total Amount</div><strong>${money(d.total_amount)}</strong></div>
+   <div class="debt-detail"><div class="small">Outstanding Balance</div><strong>${money(d.outstanding_amount)}</strong></div>
+   <div class="debt-detail"><div class="small">Monthly Payment</div><strong>${money(d.monthly_payment)}</strong></div>
+   <div class="debt-detail"><div class="small">Next Due Date</div><strong>${d.due_date?escapeHTML(d.due_date):"Not set"}</strong></div>
+  </div>
+  <h3 style="margin-top:20px">Edit Debt</h3>
+  <div class="formgrid">
+   <div><label for="editDebtName">Debt Name</label><input id="editDebtName" value="${escapeHTML(d.debt_name||"")}"></div>
+   <div><label for="editDebtLender">Lender</label><input id="editDebtLender" value="${escapeHTML(d.lender||"")}"></div>
+   <div><label for="editDebtTotal">Total Amount (RM)</label><input id="editDebtTotal" type="number" min="0" step="0.01" value="${Number(d.total_amount||0)}"></div>
+   <div><label for="editDebtOutstanding">Outstanding (RM)</label><input id="editDebtOutstanding" type="number" min="0" step="0.01" value="${Number(d.outstanding_amount||0)}"></div>
+   <div><label for="editDebtPayment">Monthly Payment (RM)</label><input id="editDebtPayment" type="number" min="0" step="0.01" value="${Number(d.monthly_payment||0)}"></div>
+   <div><label for="editDebtDue">Next Due Date</label><input id="editDebtDue" type="date" value="${escapeHTML(d.due_date||"")}"></div>
+   <div class="full"><button class="btn" type="button" onclick="saveDebtEdit('${d.id}')">Save Changes</button></div>
+  </div>`;
+ $("debtModal").classList.add("show");
+}
+function closeDebt(){ $("debtModal").classList.remove("show"); }
+async function saveDebtEdit(id){
+ const total=Number($("editDebtTotal").value),outstanding=Number($("editDebtOutstanding").value),payment=Number($("editDebtPayment").value||0);
+ const name=$("editDebtName").value.trim();
+ if(!name||!Number.isFinite(total)||!Number.isFinite(outstanding)||!Number.isFinite(payment)||total<0||outstanding<0||payment<0)return toast("Enter valid debt details.");
+ if(outstanding>total)return toast("Outstanding balance cannot exceed total amount.");
+ try{
+  const {error}=await db.from("debts").update({
+   debt_name:name,lender:$("editDebtLender").value.trim(),total_amount:total,
+   outstanding_amount:outstanding,monthly_payment:payment,due_date:$("editDebtDue").value||null
+  }).eq("id",id).eq("household_id",householdId);
+  if(error)throw error;
+  toast("Debt updated successfully.");
+  closeDebt();
+  await refreshData();
+ }catch(e){showError(e)}
 }
 async function addBill(){
  const day=Number($("billDay").value),amount=Number($("billAmount").value);
